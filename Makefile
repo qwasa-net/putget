@@ -60,11 +60,12 @@ tests: ## tests (NotImplementedYet)
 	@echo "I will add some tests maybe later (most likely never)"
 
 #
-docker_build_image: build ## build image
+docker_build_image: ## build image
+	DOCKER_BUILDKIT=1 BUILDKIT_PROGRESS=plain \
 	$(DOCKER) build --force-rm --tag "$(REGISTRY)" --file "$(MYROOT)/deploy/Dockerfile" "$(MYROOT)"
 
 docker_run_container: ## run container locally
-	$(DOCKER) run --rm --replace --name "$(MENAME)" --publish 127.0.0.1:18801:18801 "$(REGISTRY)"
+	$(DOCKER) run --rm --name "$(MENAME)" --publish 127.0.0.1:18801:18801 "$(REGISTRY)"
 
 docker_push_image: ## push container
 	$(DOCKER) push "$(REGISTRY):latest"

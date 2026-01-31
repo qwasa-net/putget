@@ -10,7 +10,7 @@ done
 
 SLEEP_GETPUT=99
 TIMEOUTS=30
-FFMPEG_OPTS="-vf select=eq(n\\,11)"
+FFMPEG_OPTS="-vf select=eq(n\\,2)"
 CSEK=$(tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 24)
 SSEK=""
 
@@ -41,6 +41,7 @@ capture_image() {
 
     timeout ${TIMEOUTS} \
     ffmpeg -loglevel fatal -y \
+    -rtsp_transport tcp -skip_frame nokey \
     -i "${url}" \
     $FFMPEG_OPTS -an -f image2 -frames:v 1 -update true \
     "${output}"
