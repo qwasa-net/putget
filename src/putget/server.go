@@ -27,17 +27,20 @@ func put(rsp http.ResponseWriter, req *http.Request) {
 
 	clength := int64(len(content))
 
-	// encrypt content before saving
-	if xssec != "" {
-		content, _ = encrypt(content, xssec)
-	}
-
 	// read bucket name
 	bucket := defaultBucketName
 	paths := strings.Split(req.URL.Path, "/")
 	if len(paths) > 1 && paths[1] != "" {
 		bucket = paths[1]
 		bucket = bucketNameCleanRE.ReplaceAllString(bucket, "_")
+	}
+
+	// encrypt content before saving
+	if xssec == "#" {
+		xssec = bucket
+	}
+	if xssec != "" {
+		content, _ = encrypt(content, xssec)
 	}
 
 	// save file
@@ -120,8 +123,11 @@ func getRecord(rsp http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// decrypt content before sending (if key provided)
 	xssec := req.Header.Get("X-SSE-C")
-	// decrypt content before sending
+	if xssec == "#" {
+		xssec = bucket
+	}
 	if xssec != "" {
 		decrypted, err := decrypt(content, xssec)
 		if err == nil {
