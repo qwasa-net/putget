@@ -6,6 +6,8 @@
 
     <title>putget demo dashboard</title>
 
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+
     <style>
         * {
             margin: 0;
@@ -120,6 +122,7 @@
                     el.setAttribute("data-id", this.images.length);
                     el.addEventListener("click", ev => { this.image_click(ev); });
                     el.addEventListener("wheel", ev => { this.image_wheel(ev); });
+                    el.addEventListener("touchmove", ev => { this.image_wheel(ev); }, { passive: false });
                     this.container.appendChild(el);
 
                     let url = String(this.URL + this.listing[i][0]);
@@ -225,10 +228,21 @@
                 ev.preventDefault();
                 let idx = ev.target.getAttribute("data-id");
                 let img = this.images[idx];
-                let zoom = ((ev.deltaY > 0) ? -1 : 1) * ((ev.shiftKey) ? this.ZOOM_SCALE_TURBO : this.ZOOM_SCALE);
+                let turbo = !!(ev.shiftKey || (ev.touches && ev.touches.length > 1));
+                let scale = turbo ? this.ZOOM_SCALE_TURBO : this.ZOOM_SCALE;
+                let dir = (typeof ev.deltaY === "number" && ev.deltaY < 0) ? 1 : -1;
+                let zoom = dir * scale;
                 if (!img.before) { img.before = img.ts; }
                 img.before += zoom;
-                setTimeout((ev) => { this.update_image(idx); }, 250);
+                this.update_image_throttle(img, idx);
+            },
+
+            update_image_throttle: function (img, idx) {
+                if (img.loading || img.tm) { return; }
+                img.tm = setTimeout(() => {
+                    this.update_image(idx);
+                    img.tm = null;
+                }, 200);
             },
 
             image_click: function (ev) {
