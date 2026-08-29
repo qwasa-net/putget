@@ -10,14 +10,14 @@ RestartSec=10
 RuntimeMaxSec=86400
 TimeoutStopSec=30
 
-StandardOutput=append:/home/putget.qwasa.net/logs/putget.log
-StandardError=append:/home/putget.qwasa.net/logs/putget.log
+StandardOutput=append:/home/putget/logs/putget.log
+StandardError=append:/home/putget/logs/putget.log
 
 ExecStart=/usr/bin/podman start -a putget
 ExecStop=/usr/bin/podman stop -t 2 putget
 
-ExecStartPre=/usr/bin/touch /home/putget.qwasa.net/logs/putget.log
-ExecStartPre=/usr/bin/chown putget.qwasa.net:putget.qwasa.net /home/putget.qwasa.net/logs/putget.log
+ExecStartPre=/usr/bin/touch /home/putget/logs/putget.log
+ExecStartPre=/usr/bin/chown putget:putget /home/putget/logs/putget.log
 
 [Install]
 WantedBy=default.target

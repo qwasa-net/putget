@@ -1,0 +1,67 @@
+{
+    "auth": {
+        "AccessKeyName": "x-putget-accesskey",
+        "Secret": "",
+        "SaltLen": 2,
+        "Valindices": [
+            "method"
+        ],
+        "KeyLen": 20
+    },
+    "server": {
+        "BindAddress": "127.0.0.1:18801",
+        "UrlRoot": "/",
+        "timeout": 10
+    },
+    "db": {
+        "path": "./_files/putget.sqlite",
+        "seedCtypes": [
+            "",
+            "text/plain",
+            "text/html",
+            "image/jpeg",
+            "image/png",
+            "image/svg+xml",
+            "application/xml",
+            "application/octet-stream"
+        ]
+    },
+    "fileStore": {
+        "root": "./_files/"
+    },
+    "log": {
+        "level": "info",
+        "format": "simple"
+    },
+    "maintenance": {
+        "purge": {
+            "age": 604800
+        },
+        "thinning": {
+            "rules": [
+                {
+                    "age": [
+                        259200,
+                        432000
+                    ],
+                    "factor": 5,
+                    "daytime": [
+                        "080000",
+                        "200000"
+                    ]
+                },
+                {
+                    "age": [
+                        259200,
+                        604800
+                    ],
+                    "factor": 2,
+                    "daytime": [
+                        "200000",
+                        "080000"
+                    ]
+                }
+            ]
+        }
+    }
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=gpcap
+After=network.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=300
+
+ExecStart=/bin/bash '%h/.local/lib/gpcap/gpcap.sh' '%h/.local/lib/gpcap/gpcap.env'
+WorkingDirectory=%h/.local/lib/gpcap
+StandardOutput=append:%h/.local/lib/gpcap/gpcap.log
+StandardError=append:%h/.local/lib/gpcap/gpcap.log
+
+[Install]
+WantedBy=default.target

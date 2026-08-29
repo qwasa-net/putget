@@ -1,20 +1,18 @@
 [Unit]
 Description=PutGet maintenance timer service
-Wants=systemd-putget-maintenance.timer
 
 [Service]
 Type=oneshot
 
-RuntimeMaxSec=59
+RuntimeMaxSec=119
 Restart=no
 
-ExecStartPre=/usr/bin/touch /home/putget.qwasa.net/logs/putget-maintenance.log
-ExecStartPre=/usr/bin/chown putget.qwasa.net:putget.qwasa.net /home/putget.qwasa.net/logs/putget-maintenance.log
+ExecStartPre=/usr/bin/touch /home/putget/logs/putget-maintenance.log
+ExecStartPre=/usr/bin/chown putget:putget /home/putget/logs/putget-maintenance.log
 
-ExecStart=/bin/bash /home/putget.qwasa.net/deploy/maintenance.sh
+ExecStart=/bin/bash /home/putget/deploy/maintenance.sh
 
-StandardOutput=append:/home/putget.qwasa.net/logs/putget-maintenance.log
-StandardError=append:/home/putget.qwasa.net/logs/putget-maintenance.log
+StandardOutput=append:/home/putget/logs/putget-maintenance.log
+StandardError=append:/home/putget/logs/putget-maintenance.log
 
-[Install]
-WantedBy=default.target
+EnvironmentFile=-/home/putget/maintenance.env

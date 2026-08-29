@@ -2,9 +2,11 @@
 PIDFILE='/run/getput.pid'
 
 status()
-{  PID=$(cat $PIDFILE)
-   if [ "$PID" != "" ]; then
-   cat $PIDFILE
+{  PID=$(cat "$PIDFILE" 2>/dev/null)
+   if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+     echo "$PID"
+   else
+     echo "not running"
    fi
 }
 
@@ -20,9 +22,9 @@ start()
 
 stop()
 {
-  PID=$(cat $PIDFILE)
-  kill -9 $PID
-  rm $PIDFILE
+  PID=$(cat "$PIDFILE" 2>/dev/null)
+  [ -n "$PID" ] && kill "$PID" 2>/dev/null
+  rm -f "$PIDFILE"
 }
 
 if [ $# -eq 0 ]; then
