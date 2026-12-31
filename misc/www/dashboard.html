@@ -43,6 +43,10 @@
             border-color: darkorange;
         }
 
+        #container img.nomore {
+            border-color: lime;
+        }
+
         @media (orientation: portrait) {
             #container {
                 grid-template-columns: 1fr;
@@ -57,16 +61,36 @@
     <script>
         const dummy_img = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="navy"/></svg>';
 
+        const QUERY_KEYS = Object.freeze({
+            SSEK: "ssek",
+            CSEK: "csek",
+            AUTH: "auth",
+            CACHE_KILLER: "_",
+            BEFORE: "before",
+            AFTER: "after",
+        });
+
+        const PATHS = Object.freeze({
+            API_ROOT: "/",
+            API_LISTING: "",
+        });
+
+        const HEADER_NAMES = Object.freeze({
+            ACCESS_KEY: "x-putget-accesskey",
+            SSE_C: "x-sse-c",
+        });
+
         const dashboard = {
 
-            URL: "/",
-            UPDATE_INTERVAL: 15 * 1000,
-            ZOOM_SCALE: 60,
-            ZOOM_SCALE_TURBO: 900,
+            URL: String(PATHS.API_ROOT).replace(/\/+$/, "") + "/",
+            URL_LISTING: String(PATHS.API_ROOT).replace(/\/+$/, "") + "/" + PATHS.API_LISTING,
+            UPDATE_INTERVAL: 22 * 1000,
+            ZOOM_SCALE: 30,
+            ZOOM_SCALE_TURBO: 990,
+            ZOOM_SCALE_SLOWMO: 10,
             listing: [],
             container: null,
             images: [],
-            xssec: null,
 
             init: function () {
                 let params = new URLSearchParams("");
@@ -75,32 +99,50 @@
                 } else if (window.location.hash) {
                     params = new URLSearchParams(String(window.location.hash).substring(1));
                 }
-                let ssek = params.get("ssek");
+                let ssek = params.get(QUERY_KEYS.SSEK) || null;
                 if (ssek == "-") {
                     this.ssek = prompt("sse key");
                 } else {
                     this.ssek = ssek;
                 }
-                let csek = params.get("csek");
+                let csek = params.get(QUERY_KEYS.CSEK) || null;
                 if (csek == "-") {
                     this.csek = prompt("cse key");
                 } else {
                     this.csek = csek;
+                }
+                let auth = params.get(QUERY_KEYS.AUTH) || null;
+                if (auth == "-") {
+                    this.auth = prompt("auth key");
+                } else {
+                    this.auth = auth;
                 }
                 this.fetch_listing();
             },
 
             fetch_listing: function () {
                 this.listing = [];
-                fetch(this.URL)
-                    .then(rsp => rsp.json())
+                let headers = {
+                    "Cache-Control": "no-cache",
+                    "Pragma": "no-cache",
+                    "Expires": "0"
+                };
+                if (this.auth) { headers[HEADER_NAMES.ACCESS_KEY] = this.auth; }
+                fetch(this.URL_LISTING, { headers: headers })
+                    .then(rsp => {
+                        if (!rsp.ok) { throw new Error(`listing fetch failed: ${rsp.status} ${rsp.statusText}`); }
+                        return rsp.json();
+                    })
                     .then(data => {
                         if (data && data.length > 0) {
                             for (let i = 0; i < data.length; i++) {
                                 let name = data[i].name || "";
                                 let ct = String(data[i].last && data[i].last.content_type) || "";
+                                let first = data[i].first;
+                                let first_ts = (first && first.ts) ? new Date(first.ts).getTime() / 1000 : 0;
+                                let last_ts = (data[i].last && data[i].last.ts) ? new Date(data[i].last.ts).getTime() / 1000 : 0;
                                 if (ct.toLowerCase().includes("image")) {
-                                    this.listing.push([name, ct]);
+                                    this.listing.push([name, ct, first_ts, last_ts]);
                                 }
                             }
                             this.listing.sort((a, b) => { return a[0].localeCompare(b[0]); });
@@ -108,7 +150,14 @@
                                 this.create_images();
                             }
                         }
+                    })
+                    .catch(err => {
+                        console.error(err);
                     });
+            },
+
+            buildBucketUrl: function (bucket) {
+                return this.URL + encodeURIComponent(String(bucket || ""));
             },
 
             create_images: function () {
@@ -125,9 +174,23 @@
                     el.addEventListener("touchmove", ev => { this.image_wheel(ev); }, { passive: false });
                     this.container.appendChild(el);
 
-                    let url = String(this.URL + this.listing[i][0]);
+                    let url = this.buildBucketUrl(this.listing[i][0]);
 
-                    let img = { el: el, src: url, title: this.listing[i][0], ts: 0, before: 0, loading: false };
+                    let img = {
+                        el: el,
+                        src: url,
+                        title: this.listing[i][0],
+                        objectUrl: null,
+                        ts: 0,
+                        before: 0,
+                        after: 0,
+                        first_ts: this.listing[i][2],
+                        last_ts: this.listing[i][3],
+                        nomore: false,
+                        browsing: false,
+                        loading: false,
+                        etag: null,
+                    };
                     this.images.push(img);
                 }
 
@@ -138,7 +201,7 @@
 
             update_images: function () {
                 for (let i = 0; i < this.images.length; i++) {
-                    if (this.images[i].before > 0 || this.images[i].loading) {
+                    if (this.images[i].browsing || this.images[i].loading) {
                         continue;
                     }
                     this.update_image(i);
@@ -154,48 +217,77 @@
                 img.el.classList.add("loading");
 
                 var qs = new URLSearchParams();
-                qs.append("ts", (+new Date()));
-                if (img.before > 0) { qs.append("before", img.before); }
+                qs.append(QUERY_KEYS.CACHE_KILLER, Date.now().toString(36));
+                if (img.before > 0) { qs.append(QUERY_KEYS.BEFORE, img.before); }
+                else if (img.after > 0) { qs.append(QUERY_KEYS.AFTER, img.after); }
                 let url = img.src + "?" + qs.toString();
                 let headers = {
                     "Cache-Control": "no-cache",
                     "Pragma": "no-cache",
                     "Expires": "0"
                 };
-                if (this.ssek) { headers["X-SSE-C"] = this.ssek; }
+                if (this.auth) { headers[HEADER_NAMES.ACCESS_KEY] = this.auth; }
+                if (this.ssek) { headers[HEADER_NAMES.SSE_C] = this.ssek; }
+                if (img.etag) { headers["If-None-Match"] = img.etag; }
 
                 fetch(url, { headers: headers })
-                    .then(rsp => {
-                        if (rsp.ok) {
-                            return Promise.all([rsp, rsp.arrayBuffer()]);
+                    .then(async rsp => {
+                        if (rsp.status === 304) {
+                            return { rsp, buffer: null, notModified: true };
                         }
-                        console.error("failed to fetch image:", rsp.status, rsp.statusText);
+                        if (!rsp.ok) {
+                            throw new Error(`failed to fetch image: ${rsp.status} ${rsp.statusText}`);
+                        }
+                        const buffer = await rsp.arrayBuffer();
+                        return { rsp, buffer, notModified: false };
                     })
-                    .then(([rsp, buffer]) => {
+                    .then(({ rsp, buffer, notModified }) => {
+                        const newEtag = rsp.headers.get("ETag");
+                        if (newEtag) { img.etag = newEtag; }
+
+                        if (notModified) {
+                            return { rsp, buffer: null, data: null, notModified: true };
+                        }
+
                         let image_data;
                         if (this.csek) {
-                            image_data = this.decrypt(buffer, this.csek)
-                                .then(decrypted => {
-                                    const blob = new Blob([decrypted], { type: rsp.headers.get('Content-Type') });
-                                    return URL.createObjectURL(blob);
-                                });
+                            image_data = this.decrypt(buffer, this.csek).then(decrypted => {
+                                const blob = new Blob([decrypted], { type: rsp.headers.get('Content-Type') });
+                                return URL.createObjectURL(blob);
+                            });
                         } else {
                             const blob = new Blob([buffer], { type: rsp.headers.get('Content-Type') });
                             image_data = Promise.resolve(URL.createObjectURL(blob));
                         }
-                        return Promise.all([rsp, buffer, image_data]);
+                        return Promise.all([rsp, buffer, image_data]).then(([r, b, d]) => ({ rsp: r, buffer: b, data: d, notModified: false }));
                     })
-                    .then(([rsp, buffer, data]) => {
+                    .then(({ rsp, buffer, data, notModified }) => {
+                        if (notModified) { return; }
                         let last_modified = rsp.headers.get('Last-Modified');
-                        let last_modified_ts = (new Date(last_modified)).getTime() / 1000;
-                        if (last_modified_ts) { img.ts = last_modified_ts; }
+                        let putget_ts = parseInt(rsp.headers.get('X-PutGet-TS'), 10);
+                        let last_modified_ts = putget_ts || (new Date(last_modified)).getTime() / 1000;
+                        let last_modified_text = String(last_modified);
+                        if (last_modified_ts) {
+                            img.ts = last_modified_ts;
+                            const d = new Date(last_modified_ts * 1000);
+                            const p = n => String(n).padStart(2, "0");
+                            last_modified_text = `${d.getFullYear()%100}.${p(d.getMonth()+1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+                        }
+                        if (img.objectUrl) {
+                            URL.revokeObjectURL(img.objectUrl);
+                        }
+                        img.objectUrl = data;
                         img.el.setAttribute("src", data);
                         img.el.setAttribute("title", img.title + "\n"
-                            + last_modified + "\n"
+                            + last_modified_text + "\n"
                             + (buffer.byteLength / (1024) | 0) + "kB");
                     })
                     .catch(error => {
                         console.error("failed to update image:", error);
+                        if (img.objectUrl) {
+                            URL.revokeObjectURL(img.objectUrl);
+                            img.objectUrl = null;
+                        }
                         img.el.setAttribute("src", dummy_img);
                         img.el.setAttribute("title", "error:\n" + String(error));
                     })
@@ -229,16 +321,33 @@
                 let idx = ev.target.getAttribute("data-id");
                 let img = this.images[idx];
                 let turbo = !!(ev.shiftKey || (ev.touches && ev.touches.length > 1));
-                let scale = turbo ? this.ZOOM_SCALE_TURBO : this.ZOOM_SCALE;
+                let slowmo = !!ev.ctrlKey;
+                let scale = turbo ? this.ZOOM_SCALE_TURBO : (slowmo ? this.ZOOM_SCALE_SLOWMO : this.ZOOM_SCALE);
                 let dir = (typeof ev.deltaY === "number" && ev.deltaY < 0) ? 1 : -1;
                 let zoom = dir * scale;
-                if (!img.before) { img.before = img.ts; }
-                img.before += zoom;
+                let base = img.ts || img.before;
+                img.browsing = true;
+                if (dir < 0) {
+                    img.after = 0;
+                    img.before = base + zoom;
+                } else {
+                    if (!base || base >= img.last_ts) { return; }
+                    let target = base + zoom;
+                    if (target >= img.last_ts) { target = base; }
+                    img.after = target;
+                    img.before = 0;
+                }
+                this.update_nomore(img);
                 this.update_image_throttle(img, idx);
             },
 
+            update_nomore: function (img) {
+                img.nomore = img.first_ts > 0 && img.before > 0 && img.before <= img.first_ts;
+                img.el.classList.toggle("nomore", img.nomore);
+            },
+
             update_image_throttle: function (img, idx) {
-                if (img.loading || img.tm) { return; }
+                if (img.loading || img.tm || img.nomore) { return; }
                 img.tm = setTimeout(() => {
                     this.update_image(idx);
                     img.tm = null;
@@ -249,6 +358,9 @@
                 ev.preventDefault();
                 let idx = ev.target.getAttribute("data-id");
                 this.images[idx].before = 0;
+                this.images[idx].after = 0;
+                this.images[idx].browsing = false;
+                this.update_nomore(this.images[idx]);
                 this.update_image(idx);
             }
 

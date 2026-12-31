@@ -1,0 +1,217 @@
+@startuml
+!pragma layout smetana
+!theme mars
+scale max 8192 height
+scale max 4096 width
+left to right direction
+namespace cmd {
+    namespace keygen {
+    }
+    namespace purger {
+    class "runner" << (S,Orange) >> {
+    }
+    }
+    namespace putget {
+    }
+}
+namespace auth {
+    class "Authorizer" << (S,Orange) >> {
+        + CheckAccess(req *http.Request) bool
+        + GenerateAccessKey(method string, path string, ip string, salt string) (string, error)
+        + GetValidants() []string
+
+    }
+    class "Config" << (S,Orange) >> {
+        + AccessKeyName string
+        + Secret []byte
+        + SaltLen int
+        + Valindices []string
+        + KeyLen int
+
+        + Validate() error
+
+    }
+}
+namespace config {
+    class "Config" << (S,Orange) >> {
+        + Server server.Config
+        + Auth auth.Config
+        + DB db.Config
+        + FileStore filestore.Config
+        + Log loqq.Config
+        + Maintenance MaintenanceConfig
+        + ShowConfig bool
+
+    }
+    class "MaintenanceConfig" << (S,Orange) >> {
+        + Purge PurgeConfig
+        + Thinning ThinningConfig
+
+    }
+    class "PurgeConfig" << (S,Orange) >> {
+        + Age int64
+        + SelectBuckets []string
+        + SkipBuckets []string
+
+    }
+    class "ThinningConfig" << (S,Orange) >> {
+        + Rules []ThinningRule
+
+    }
+    class "ThinningRule" << (S,Orange) >> {
+        + Age []int64
+        + Factor int
+        + Daytime []string
+        + SelectBuckets []string
+        + SkipBuckets []string
+
+    }
+}
+namespace crypto {
+}
+namespace db {
+    class "Config" << (S,Orange) >> {
+        + Path string
+        + MaxSize int
+        + SeedCtypes []string
+
+    }
+    interface "DB"  {
+        + AddRecord(bname string, rec Record) (int, error)
+        + GetRecord(bname string, ts int64, dir Direction) (*Record, error)
+        + GetLastRecord(bname string, before int64) (*Record, error)
+        + GetBuckets() ([]string, error)
+        + GetBucketSize(bname string) (int, error)
+        + GetBucketsLists() ([]ListingInfo, error)
+        + Close() error
+
+    }
+    class "ListingInfo" << (S,Orange) >> {
+        + Name string
+        + Size int
+        + First *RecordRef
+        + Last *Record
+
+    }
+    interface "Maintainer"  {
+        + GetRecordsInRange(bname string, fromTs int64, toTs int64) ([]Record, error)
+        + CountRecords(bname string, fromTs int64, toTs int64) (int64, error)
+        + DeleteRecords(ids []int64) error
+        + Vacuum() error
+
+    }
+    class "Record" << (S,Orange) >> {
+        + ID int64
+        + Filename string
+        + Size int64
+        + Ts time.Time
+        + Version int64
+        + Clength int64
+        + Ctype string
+
+    }
+    class "RecordRef" << (S,Orange) >> {
+        + ID int64
+        + Ts time.Time
+
+    }
+    class "memoryStorage" << (S,Orange) >> {
+        + AddRecord(bname string, rec Record) (int, error)
+        + GetRecord(bname string, ts int64, dir Direction) (*Record, error)
+        + GetLastRecord(bname string, before int64) (*Record, error)
+        + GetBuckets() ([]string, error)
+        + GetBucketSize(bname string) (int, error)
+        + GetBucketsLists() ([]ListingInfo, error)
+        + Close() error
+        + String() string
+
+    }
+    class "putget.internal.db.Direction" << (T, #FF7700) >>  {
+    }
+    class "sqliteStorage" << (S,Orange) >> {
+        + AddRecord(bname string, rec Record) (int, error)
+        + GetBucketSize(bname string) (int, error)
+        + GetRecord(bname string, ts int64, dir Direction) (*Record, error)
+        + GetLastRecord(bname string, before int64) (*Record, error)
+        + GetRecordsInRange(bname string, fromTs int64, toTs int64) ([]Record, error)
+        + CountRecords(bname string, fromTs int64, toTs int64) (int64, error)
+        + DeleteRecords(ids []int64) error
+        + Vacuum() error
+        + GetBuckets() ([]string, error)
+        + GetBucketsLists() ([]ListingInfo, error)
+        + Close() error
+
+    }
+}
+namespace filestore {
+    class "Config" << (S,Orange) >> {
+        + Root string
+        + DateDirFormat string
+        + SecretAtRest []byte
+        + IgnoreCryptoErrors bool
+
+    }
+    class "Store" << (S,Orange) >> {
+        + Save(bucket string, content []byte, key string) (string, error)
+        + Open(fpath string) (*os.File, error)
+        + Delete(fpath string) error
+        + Read(fpath string, key string) ([]byte, error)
+
+    }
+}
+namespace server {
+    class "Config" << (S,Orange) >> {
+        + BindAddress string
+        + URLRoot string
+        + ListingPath string
+        + StaticServe string
+        + StaticPath string
+        + StaticServeCache bool
+        + Timeout int
+        + MaxBodyBytes int64
+
+    }
+    class "Server" << (S,Orange) >> {
+        + Start() error
+
+    }
+}
+namespace configreader {
+}
+namespace loqq {
+    class "Config" << (S,Orange) >> {
+        + Level string
+        + Format string
+        + Output string
+        + TSFormat string
+        + ExtraOpts <font>map</font>[string]string
+        + TZ string
+
+    }
+    class "SimpleHandler" << (S,Orange) >> {
+        + Enabled(_ context.Context, level slog.Level) bool
+        + WithAttrs(_ []slog.Attr) slog.Handler
+        + WithGroup(_ string) slog.Handler
+        + Handle(_ context.Context, r slog.Record) error
+
+    }
+}
+"__builtin__.int" #.. "putget.internal.db.Direction"
+
+
+"putget.internal.config.Config" o-- "auth.Config"
+"putget.internal.config.Config" o-- "db.Config"
+"putget.internal.config.Config" o-- "filestore.Config"
+"putget.internal.config.Config" o-- "loqq.Config"
+"putget.internal.config.Config" o-- "putget.internal.config.MaintenanceConfig"
+"putget.internal.config.Config" o-- "server.Config"
+"putget.internal.config.MaintenanceConfig" o-- "putget.internal.config.PurgeConfig"
+"putget.internal.config.MaintenanceConfig" o-- "putget.internal.config.ThinningConfig"
+"putget.internal.config.ThinningConfig" o-- "putget.internal.config.ThinningRule"
+"putget.internal.db.ListingInfo" o-- "putget.internal.db.Record"
+"putget.internal.db.ListingInfo" o-- "putget.internal.db.RecordRef"
+"putget.internal.db.Record" o-- "time.Time"
+"putget.internal.db.RecordRef" o-- "time.Time"
+
+
+@enduml
